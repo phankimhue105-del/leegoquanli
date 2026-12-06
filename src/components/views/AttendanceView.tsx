@@ -19,6 +19,15 @@ import { useData } from '../../context/DataContext';
 import { useToast } from '../common/Toast';
 import { exportAttendanceReportToExcel, resolveStaffProfile, getAssignedClassesForStaff, canUserViewParentPhone } from '../../services/dataService';
 
+const sanitizeStudentNamePart = (val?: string | null): string => {
+  if (val === null || val === undefined) return '';
+  const trimmed = String(val).trim();
+  if (!trimmed || trimmed.toLowerCase() === 'undefined' || trimmed.toLowerCase() === 'null') {
+    return '';
+  }
+  return trimmed;
+};
+
 interface AttendanceViewProps {
   /** When set by Dashboard deep-link, pre-selects this class on mount. */
   initialClassId?: string;
@@ -307,15 +316,24 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
                 </tr>
               ) : (
                 attendanceEntries.map((entry, idx) => {
-                  const student = data.students.find(s => s.id === entry.studentId);
+                  const normId = String(entry.studentId ?? '').trim();
+                  const student = data.students.find(s => String(s.id ?? '').trim() === normId);
+                  const vietnameseFullName = sanitizeStudentNamePart(student?.fullName);
+                  const englishName = sanitizeStudentNamePart(student?.vietnameseName);
+                  const fallbackName = sanitizeStudentNamePart(entry.studentName);
+                  let displayName = vietnameseFullName || englishName || fallbackName || normId;
+                  if (vietnameseFullName && englishName) {
+                    displayName =
+                      vietnameseFullName.toLowerCase() === englishName.toLowerCase()
+                        ? vietnameseFullName
+                        : `${vietnameseFullName} - ${englishName}`;
+                  }
                   return (
                     <tr key={entry.studentId} className="hover:bg-slate-50/70 transition-colors">
                       <td className="py-3 px-4 text-center font-bold text-slate-400">{idx + 1}</td>
                       <td className="py-3 px-4">
                         <div className="font-bold text-slate-900">
-                          {isTeacher
-                            ? (student?.vietnameseName?.trim() || student?.fullName || entry.studentName)
-                            : entry.studentName}
+                          {displayName}
                         </div>
                         <div className="text-[11px] text-slate-400">
                           {entry.studentId}{canViewParentPhone && ` • PH: ${student?.parentPhone}`}
