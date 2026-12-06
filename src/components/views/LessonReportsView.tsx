@@ -52,6 +52,15 @@ const STATUS_OPTIONS = [
   'Không áp dụng'
 ] as const;
 
+const sanitizeStudentNamePart = (val?: string | null): string => {
+  if (val === null || val === undefined) return '';
+  const trimmed = String(val).trim();
+  if (!trimmed || trimmed.toLowerCase() === 'undefined' || trimmed.toLowerCase() === 'null') {
+    return '';
+  }
+  return trimmed;
+};
+
 export const LessonReportsView: React.FC = () => {
   const { currentUser } = useAuth();
   const context = useData();
@@ -370,9 +379,36 @@ export const LessonReportsView: React.FC = () => {
     }
   };
 
+  const formatLessonReportStudentName = (studentId?: string, fallbackName?: string): string => {
+    const normId = String(studentId ?? '').trim();
+    const stu = normId
+      ? (data?.students || []).find(s => String(s.id ?? '').trim() === normId)
+      : undefined;
+
+    const vietnameseFullName = sanitizeStudentNamePart(stu?.fullName);
+    const englishName = sanitizeStudentNamePart(stu?.vietnameseName);
+    const fallback = sanitizeStudentNamePart(fallbackName);
+
+    if (englishName && vietnameseFullName) {
+      if (englishName.toLowerCase() === vietnameseFullName.toLowerCase()) {
+        return vietnameseFullName;
+      }
+      return `${englishName} - ${vietnameseFullName}`;
+    }
+
+    return englishName || vietnameseFullName || fallback || normId;
+  };
+
   const handleExportWord = async (report: LessonReport) => {
     try {
-      await exportLessonReportToWord(report);
+      const formattedReport: LessonReport = {
+        ...report,
+        studentReports: (report.studentReports || []).map(s => ({
+          ...s,
+          studentName: formatLessonReportStudentName(s.studentId, s.studentName)
+        }))
+      };
+      await exportLessonReportToWord(formattedReport);
       showToast('Đã xuất file Word (.docx) Bản phụ huynh!', 'success');
     } catch (err) {
       console.error(err);
@@ -382,7 +418,14 @@ export const LessonReportsView: React.FC = () => {
 
   const handleExportExcel = (report: LessonReport) => {
     try {
-      exportLessonReportToExcel(report);
+      const formattedReport: LessonReport = {
+        ...report,
+        studentReports: (report.studentReports || []).map(s => ({
+          ...s,
+          studentName: formatLessonReportStudentName(s.studentId, s.studentName)
+        }))
+      };
+      exportLessonReportToExcel(formattedReport);
       showToast('Đã xuất file Excel (.xlsx) thành công!', 'success');
     } catch (err) {
       console.error(err);
@@ -1279,7 +1322,7 @@ export const LessonReportsView: React.FC = () => {
                         ) : null}
 
                         <td className="border border-black p-2.5 font-bold text-slate-900">
-                          {student.studentName}
+                          {formatLessonReportStudentName(student.studentId, student.studentName)}
                         </td>
 
                         <td className="border border-black p-2.5 text-center font-medium">
@@ -1386,7 +1429,7 @@ export const LessonReportsView: React.FC = () => {
                           <td className="p-3 font-semibold text-slate-700">{activeReport.className}</td>
 
                           <td className="p-3 font-bold text-slate-900">
-                            <div>{student.studentName}</div>
+                            <div>{formatLessonReportStudentName(student.studentId, student.studentName)}</div>
                             {!isTeacher && (
                               <div className="text-[10px] text-slate-400 font-normal">{student.studentId}</div>
                             )}
